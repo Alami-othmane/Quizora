@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-quizora}
+      POSTGRES_USER: ${POSTGRES_USER:-quizora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configurez POSTGRES_PASSWORD}
+    volumes:
+      - quizora_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  api:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-quizora}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-quizora}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Configurez POSTGRES_PASSWORD}
+      QUIZORA_JWT_SECRET: ${QUIZORA_JWT_SECRET:?Configurez QUIZORA_JWT_SECRET}
+      QUIZORA_ALLOWED_ORIGINS: ${QUIZORA_ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      QUIZORA_AI_ENDPOINT: ${QUIZORA_AI_ENDPOINT:-}
+      QUIZORA_AI_API_KEY: ${QUIZORA_AI_API_KEY:-}
+      QUIZORA_AI_MODEL: ${QUIZORA_AI_MODEL:-}
+      QUIZORA_DEMO_PASSWORD: ${QUIZORA_DEMO_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 30
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${QUIZORA_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO /dev/null http://127.0.0.1:8080/index.html &&
+          wget -qO /dev/null http://127.0.0.1:8080/flutter_bootstrap.js &&
+          wget -qO /dev/null http://127.0.0.1:8080/main.dart.js
+      interval: 10s
+      timeout: 3s
+      retries: 10
+volumes:
+  quizora_db:

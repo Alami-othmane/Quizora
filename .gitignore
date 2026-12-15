@@ -1,0 +1,42 @@
+.env
+.env.*
+!.env.example
+.quizora-tools/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+
+# Android
+.gradle/
+local.properties
+key.properties
+*.jks
+*.keystore
+
+# Spring Boot / Maven
+target/
+out/
+
+# IDE
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+
+# Fichiers temporaires
+*.log
+.DS_Store
+Thumbs.db
+
+# Clés et certificats privés
+*.pem
+*.p12
+*.pfx

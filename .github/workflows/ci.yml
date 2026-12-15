@@ -1,0 +1,147 @@
+name: Quizora CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: quizora_test
+          POSTGRES_USER: quizora
+          POSTGRES_PASSWORD: quizora-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U quizora -d quizora_test"
+          --health-interval 5s --health-timeout 3s --health-retries 15
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/quizora_test
+      SPRING_DATASOURCE_USERNAME: quizora
+      SPRING_DATASOURCE_PASSWORD: quizora-ci-only
+      QUIZORA_JWT_SECRET: integration-only-signing-key-quizora-ci
+      QUIZORA_INTEGRATION: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - run: mvn -B -ntp verify
+
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test integration_test test_driver
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - name: Tests de widgets dans Chrome sous Linux
+        timeout-minutes: 8
+        run: flutter test --no-pub --platform chrome
+      - run: flutter build web --release --no-pub --no-web-resources-cdn
+      - run: sdkmanager "platforms;android-35" "platforms;android-36" "ndk;28.2.13676358" "cmake;3.22.1"
+      - run: flutter build apk --debug --no-pub
+      - uses: actions/upload-artifact@v6
+        with:
+          name: quizora-web
+          path: frontend/build/web
+          if-no-files-found: error
+
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [backend, flutter]
+    env:
+      COMPOSE_FILE: compose.yaml:compose.prebuilt.yaml
+      POSTGRES_PASSWORD: quizora-ci-container-only
+      QUIZORA_JWT_SECRET: integration-only-signing-key-container-ci
+      QUIZORA_DEMO_PASSWORD: quizora-ci-demo-only
+      QUIZORA_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://localhost:3000,http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: quizora-web
+          path: frontend/build/web
+      - run: docker compose config --quiet
+      - run: docker compose up --build --wait --wait-timeout 300
+      - name: Vérifier les services et les ressources Web
+        run: |
+          docker compose ps
+          docker compose exec -T api curl -fsS http://localhost:8081/actuator/health | jq -e '.status == "UP"'
+          curl -fsS -o /dev/null http://127.0.0.1:8080/
+          curl -fsS -o /dev/null http://127.0.0.1:8080/main.dart.js
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/quizora-missing.js)" = 404
+          curl -fsS http://127.0.0.1:8080/api/library | jq -e 'type == "array" and length > 0'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Parcours Flutter contre l’API conteneurisée
+        working-directory: frontend
+        run: |
+          flutter pub get --enforce-lockfile
+          : "${CHROMEWEBDRIVER:?ChromeDriver absent de l’image du runner}"
+          "$CHROMEWEBDRIVER/chromedriver" --port=4444 &
+          driver_pid=$!
+          trap 'kill "$driver_pid" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 \
+            -fsS http://127.0.0.1:4444/status | jq -e '.value.ready == true'
+          flutter drive --no-pub -d web-server --headless --web-port=3000 \
+            --driver=test_driver/integration_test.dart --target=integration_test/real_api_test.dart \
+            --dart-define=QUIZORA_API_ORIGIN=http://127.0.0.1:8080
+      - run: docker compose logs --no-color
+        if: failure()
+      - run: docker compose down
+        if: always()
+
+  web-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sh -n scripts/start.sh
+      - name: Compiler le Web dans Docker
+        run: docker build --tag quizora-web:ci-source frontend
+      - name: Vérifier le bundle embarqué
+        run: |
+          docker run --rm --entrypoint sh quizora-web:ci-source -ec '
+            cd /usr/share/nginx/html
+            test -s index.html && test -s flutter_bootstrap.js && test -s main.dart.js
+          '

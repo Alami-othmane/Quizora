@@ -84,15 +84,24 @@ Redesigned all screens for a cohesive, modern educational mobile experience (Fre
 
 ---
 
-## 7. Planned Next Update (Awaiting Approval)
+## 7. Live Competition Sound Effects & Haptics
 
-- **Live Competition Sound Effects**: An implementation plan has been prepared to add low-latency sound effects (lobby join, question start, choice tap, answer submit, final 5s countdown ticks, correct/wrong reveal, final podium fanfare) plus a persisted AppBar mute/unmute toggle. Not yet implemented.
+- **Audio Package & Bundled SFX (`pubspec.yaml`, `assets/sounds/`)**:
+  - Added `audioplayers: ^6.8.1` and bundled 8 lightweight synthesized 16-bit 44.1 kHz `.wav` effects (~204 KB total): `player_join`, `question_start`, `choice_tap`, `answer_submit`, `countdown_tick`, `reveal_correct`, `reveal_wrong`, and `podium_fanfare`.
+- **`LiveSoundService` (`lib/features/live/services/live_sound_service.dart`)**:
+  - Low-latency playback (`PlayerMode.lowLatency` on mobile, standard mode on Web), lazy `AudioPlayer` initialization, safe handling of Web autoplay / missing native plugin errors, `SharedPreferences` mute persistence (`quizora_live_sound_muted`), and `LiveSoundService.silent()` for tests and demo mode.
+- **State-Transition Triggers & Haptics (`lib/features/live/providers/live_provider.dart`)**:
+  - Plays SFX strictly on live state transitions (never replayed on rebuilds, duplicate snapshots, initial open, mute, or `demonstration` mode).
+  - Deduplicated final 5-second countdown ticks (stops for participants after submitting their answer; continues for the host).
+  - Subtle mobile haptics (`HapticFeedback.selectionClick` / `lightImpact`) paired with choice taps and answer submission when unmuted.
+- **AppBar Sound Toggle (`lib/features/live/screens/live_room_screen.dart`)**:
+  - Added a `42×42` rounded mute/unmute toggle (`LucideIcons.volume2` / `LucideIcons.volumeX`) in `LiveRoomScreen` next to `RefreshActionButton` (hidden in demonstration mode).
 
 ---
 
 ## 8. Dependencies Added (`pubspec.yaml`)
 
-- **Runtime**: `provider`, `go_router`, `json_annotation`, `lucide_icons_flutter`, `shared_preferences`
+- **Runtime**: `provider`, `go_router`, `json_annotation`, `lucide_icons_flutter`, `shared_preferences`, `audioplayers`
 - **Dev**: `build_runner`, `json_serializable`
 
 ---
@@ -125,6 +134,6 @@ lib/
 ## 10. Verification Status
 
 - **Flutter Static Analysis**: `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings.
-- **Flutter Tests**: `flutter test -j 1` — **24/24 tests passing** (`widget_test.dart`, `finition_test.dart`, `providers_and_models_test.dart`).
+- **Flutter Tests**: `flutter test -j 1` — **27/27 tests passing** (`widget_test.dart`, `finition_test.dart`, `providers_and_models_test.dart`).
 - **Android Resources**: `:app:processDebugResources` — **BUILD SUCCESSFUL**.
 - **Backend Tests**: `mvnw.cmd clean test` — **BUILD SUCCESS**.

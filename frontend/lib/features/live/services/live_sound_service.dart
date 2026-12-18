@@ -21,20 +21,17 @@ enum LiveSoundEffect {
 class LiveSoundService {
   LiveSoundService({bool initialMuted = false})
     : _silent = false,
-      _onPlay = null,
+      onPlay = null,
       _muted = initialMuted;
 
-  LiveSoundService.silent({
-    bool initialMuted = false,
-    void Function(LiveSoundEffect effect)? onPlay,
-  }) : _silent = true,
-       _onPlay = onPlay,
-       _muted = initialMuted;
+  LiveSoundService.silent({bool initialMuted = false, this.onPlay})
+    : _silent = true,
+      _muted = initialMuted;
 
   static const _muteKey = 'quizora_live_sound_muted';
 
   final bool _silent;
-  final void Function(LiveSoundEffect effect)? _onPlay;
+  final void Function(LiveSoundEffect effect)? onPlay;
   AudioPlayer? _player;
   bool _muted;
   bool _disposed = false;
@@ -80,7 +77,7 @@ class LiveSoundService {
   Future<void> play(LiveSoundEffect effect) async {
     if (_disposed || _muted) return;
     if (_silent) {
-      _onPlay?.call(effect);
+      onPlay?.call(effect);
       return;
     }
     try {

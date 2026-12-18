@@ -1,0 +1,3 @@
+$kind: collection
+description: Use these individually. The duplicate test deliberately expects a conflict.
+order: 3000

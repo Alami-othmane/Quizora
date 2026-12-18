@@ -1,0 +1,26 @@
+$kind: http-request
+description: A correct submission returns an empty 204. Wait for REVEAL on the socket at the 60-second deadline. No immediate score event is sent.
+url: "{{baseUrl}}/api/live/{{roomId}}/answers"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "questionIndex": 0,
+      "choices": [
+        0,
+        2
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{playerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("HTTP 204", function () { pm.response.to.have.status(204); });
+    language: text/javascript
+order: 2000

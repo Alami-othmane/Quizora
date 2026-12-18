@@ -1,0 +1,21 @@
+$kind: http-request
+description: Host starts the clock. Expect ACTIVE in the WebSocket tab. Send 08 within 60 seconds.
+url: "{{baseUrl}}/api/live/{{roomId}}/next"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{hostToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Room is ACTIVE", function () { pm.expect(data.state).to.eql("ACTIVE"); });
+        pm.test("First question, deadline and hidden answer key", function () { pm.expect(data.questionIndex).to.eql(0); pm.expect(data.deadline).to.be.a("string"); pm.expect(data.question).not.to.have.property("correct"); });
+      }
+    language: text/javascript
+order: 1000

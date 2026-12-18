@@ -1,0 +1,3 @@
+$kind: collection
+description: Send 00 through 06 once. Pause before 07 to open a raw WebSocket tab.
+order: 1000

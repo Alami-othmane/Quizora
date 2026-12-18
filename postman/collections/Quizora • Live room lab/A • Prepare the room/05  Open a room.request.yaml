@@ -1,0 +1,31 @@
+$kind: http-request
+description: Creates a fresh room. The join code goes to HTTP 06. The room UUID goes to the WebSocket subscription.
+url: "{{baseUrl}}/api/live"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "quizId": "{{quizId}}",
+      "questionSeconds": 60
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hostToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () { pm.response.to.have.status(201); });
+      if (pm.response.code === 201) {
+        const data = pm.response.json();
+        pm.test("Room is LOBBY", function () { pm.expect(data.state).to.eql("LOBBY"); });
+        pm.test("Room code and question count", function () { pm.expect(data.code).to.match(/^[0-9a-f]{8}$/i); pm.expect(data.totalQuestions).to.eql(1); });
+        pm.environment.set("roomId", data.id);
+        pm.environment.set("roomCode", data.code);
+      }
+    language: text/javascript
+order: 6000

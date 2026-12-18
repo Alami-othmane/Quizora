@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:quizora/api.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:quizora/core/network/api_client.dart';
+import 'package:quizora/features/auth/services/auth_storage.dart';
 import 'package:quizora/main.dart';
 
 const origin = String.fromEnvironment(
@@ -17,8 +19,8 @@ void main() {
     tester,
   ) async {
     final url = Uri.parse(origin);
-    final setup = QuizoraApi(origin: url);
-    final app = QuizoraApi(origin: url);
+    final setup = ApiClient(origin: url);
+    final app = ApiClient(origin: url);
     addTearDown(setup.close);
     addTearDown(app.close);
 
@@ -48,7 +50,7 @@ void main() {
         },
       ],
     });
-    await setup.post("/quizzes/${draft['id']}/publication");
+    await setup.postVoid("/quizzes/${draft['id']}/publication");
     final email = 'learner-$nonce@integration.quizora.test';
     await setup.post('/auth/register', {
       'email': email,
@@ -58,7 +60,11 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MyApp(api: app, shareCode: draft['shareCode'] as String),
+      QuizoraApp(
+        apiClient: app,
+        shareCode: draft['shareCode'] as String,
+        authStorage: AuthStorage.inMemory(),
+      ),
     );
     await waitFor(tester, find.text('Commencer'));
     await tester.ensureVisible(find.text('Commencer'));
@@ -84,7 +90,7 @@ void main() {
     await waitFor(tester, find.text('1 / 1 · Terminé'));
 
     expect((await app.get('/profile'))['name'], 'Othmane Alami');
-    final history = await app.list('/attempts');
+    final history = await app.getList('/attempts');
     expect(history.single['status'], 'COMPLETED');
     expect(history.single['score'], 1);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -93,29 +99,30 @@ void main() {
   testWidgets('inscrit un créateur et publie un quiz depuis le studio', (
     tester,
   ) async {
-    final app = QuizoraApi(origin: Uri.parse(origin));
+    final app = ApiClient(origin: Uri.parse(origin));
     addTearDown(app.close);
     final nonce = DateTime.now().microsecondsSinceEpoch;
     final email = 'studio-$nonce@integration.quizora.test';
 
-    await tester.pumpWidget(MyApp(api: app));
-    await tapVisible(tester, find.text('Connexion'));
+    await tester.pumpWidget(
+      QuizoraApp(apiClient: app, authStorage: AuthStorage.inMemory()),
+    );
+    await tapVisible(tester, find.text('Se connecter'));
     await tapVisible(tester, find.text('Créer un compte'));
-    final role = find.byType(DropdownButtonFormField<String>);
-    await tapVisible(tester, role);
     expect(find.text('Enseignant'), findsNothing);
-    await tapVisible(tester, find.text('Créateur').last);
+    await tapVisible(tester, find.text('Créateur'));
 
     final fields = find.byType(TextFormField);
     await enter(tester, fields.at(0), 'Othmane Alami');
     await enter(tester, fields.at(1), email);
     await enter(tester, fields.at(2), password);
     await tapVisible(tester, find.text('Créer mon compte'));
-    await waitFor(tester, find.textContaining('Bienvenue, Othmane Alami'));
+    await waitFor(tester, find.textContaining('Bonjour, Othmane Alami'));
     expect((await app.get('/profile'))['role'], 'CREATOR');
 
-    await tapVisible(tester, find.byIcon(Icons.dashboard_customize_outlined));
+    await tapVisible(tester, find.byIcon(LucideIcons.squarePen));
     await tapVisible(tester, find.text('Nouveau quiz'));
+    await tapVisible(tester, find.text('Créer manuellement'));
     await enter(tester, find.byKey(const ValueKey('Titre')), 'Quiz Studio');
     await enter(tester, find.byKey(const ValueKey('Sujet')), 'Mathématiques');
     await tapVisible(tester, find.text('Ajouter une question'));
@@ -137,7 +144,7 @@ void main() {
     );
     await tapVisible(tester, find.text('Enregistrer et publier'));
     await tapVisible(tester, find.text('Partager'));
-    final draft = (await app.list('/quizzes')).single;
+    final draft = (await app.getList('/quizzes')).single;
     expect(draft['published'], isTrue);
     final shared = await app.get("/library/share/${draft['shareCode']}");
     expect(shared['title'], 'Quiz Studio vérifié');
@@ -151,8 +158,8 @@ void main() {
     tester,
   ) async {
     final url = Uri.parse(origin);
-    final host = QuizoraApi(origin: url);
-    final app = QuizoraApi(origin: url);
+    final host = ApiClient(origin: url);
+    final app = ApiClient(origin: url);
     addTearDown(host.close);
     addTearDown(app.close);
     final nonce = DateTime.now().microsecondsSinceEpoch;
@@ -181,7 +188,7 @@ void main() {
         },
       ],
     });
-    await host.post("/quizzes/${draft['id']}/publication");
+    await host.postVoid("/quizzes/${draft['id']}/publication");
     final room = await host.post('/live', {
       'quizId': draft['id'],
       'questionSeconds': 15,
@@ -195,14 +202,16 @@ void main() {
       'role': 'PARTICIPANT',
     });
 
-    await tester.pumpWidget(MyApp(api: app));
-    await tapVisible(tester, find.text('Connexion'));
+    await tester.pumpWidget(
+      QuizoraApp(apiClient: app, authStorage: AuthStorage.inMemory()),
+    );
+    await tapVisible(tester, find.text('Se connecter'));
     final fields = find.byType(TextFormField);
     await enter(tester, fields.at(0), email);
     await enter(tester, fields.at(1), password);
     await tapVisible(tester, find.text('Se connecter'));
-    await waitFor(tester, find.textContaining('Bienvenue, Othmane Alami'));
-    await tapVisible(tester, find.byIcon(Icons.bolt_outlined));
+    await waitFor(tester, find.textContaining('Bonjour, Othmane Alami'));
+    await tapVisible(tester, find.byIcon(LucideIcons.zap));
     await tapVisible(tester, find.text('Rejoindre un salon'));
     await enter(
       tester,
@@ -224,7 +233,7 @@ void main() {
 
     final result = await app.get(path);
     expect(result['state'], 'FINISHED');
-    final rank = objects(result['leaderboard']).single;
+    final rank = (result['leaderboard'] as List).cast<JsonMap>().single;
     expect(rank['score'] as int, greaterThan(0));
     await tester.pumpWidget(const SizedBox.shrink());
   });

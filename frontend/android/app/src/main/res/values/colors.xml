@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="quizora_navy">#0b0d1b</color>
+    <color name="quizora_navy">#0F1D36</color>
+    <color name="quizora_surface">#FFFFFF</color>
+    <color name="quizora_teal">#0D9488</color>
 </resources>

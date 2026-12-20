@@ -1,0 +1,51 @@
+$kind: http-request
+description: The only question has four choices. Indices 0 and 2 represent 2 and 4.
+url: "{{baseUrl}}/api/quizzes"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Postman \u2022 Even numbers",
+      "subject": "Mathematics",
+      "description": "One private question to check room updates.",
+      "difficulty": "EASY",
+      "visibility": "PRIVATE",
+      "durationSeconds": 90,
+      "maxAttempts": 3,
+      "questions": [
+        {
+          "prompt": "Which numbers are even?",
+          "type": "MCQ",
+          "choices": [
+            "2",
+            "3",
+            "4",
+            "7"
+          ],
+          "correct": [
+            0,
+            2
+          ],
+          "points": 1
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{hostToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () { pm.response.to.have.status(201); });
+      if (pm.response.code === 201) {
+        const data = pm.response.json();
+        pm.test("Draft created", function () { pm.expect(data.published).to.eql(false); });
+        pm.environment.set("quizId", data.id);
+      }
+    language: text/javascript
+order: 4000

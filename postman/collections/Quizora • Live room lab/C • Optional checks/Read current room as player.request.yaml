@@ -1,0 +1,20 @@
+$kind: http-request
+description: Compare this room with the latest WebSocket snapshot. The serverTime can differ.
+url: "{{baseUrl}}/api/live/{{roomId}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{playerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Correct room", function () { pm.expect(data.id).to.eql(pm.environment.get("roomId")); });
+      }
+    language: text/javascript
+order: 1000

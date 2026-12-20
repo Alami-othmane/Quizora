@@ -1,0 +1,35 @@
+$kind: http-request
+description: |-
+  After joining, open New > WebSocket. Use {{wsUrl}} in the same environment. Connect and immediately send this JSON text.
+
+  ```json
+  {"roomId":"{{roomId}}","token":"{{playerToken}}"}
+  ```
+
+  The initial message should have room.state LOBBY. Keep the tab connected.
+url: "{{baseUrl}}/api/live/join"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "{{roomCode}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{playerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Room is LOBBY", function () { pm.expect(data.state).to.eql("LOBBY"); });
+        pm.test("Player joined the correct room", function () { pm.expect(data.id).to.eql(pm.environment.get("roomId")); pm.expect(data.leaderboard.some(p => p.participantId === pm.environment.get("playerId"))).to.eql(true); });
+      }
+    language: text/javascript
+order: 7000

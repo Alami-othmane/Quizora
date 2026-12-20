@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: edbbea71-ed7e-4484-8947-78a579ab8ee4
+
+cloudResources:
+  collections:
+    ../postman/collections/Quizora • Live room lab: 033dcc1c-3dc2-4b70-aa39-a834635987cd
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

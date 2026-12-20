@@ -6,11 +6,31 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:quizora/api.dart';
-import 'package:quizora/components.dart';
-import 'package:quizora/editor.dart';
-import 'package:quizora/live.dart';
-import 'package:quizora/ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'package:quizora/core/constants/enums.dart';
+import 'package:quizora/core/network/api_client.dart';
+import 'package:quizora/core/theme/app_theme.dart';
+import 'package:quizora/core/widgets/app_layout.dart';
+import 'package:quizora/core/widgets/common_widgets.dart';
+import 'package:quizora/features/attempts/repositories/attempt_repository.dart';
+import 'package:quizora/features/attempts/services/attempt_service.dart';
+import 'package:quizora/features/auth/models/auth_models.dart';
+import 'package:quizora/features/auth/providers/auth_provider.dart';
+import 'package:quizora/features/auth/repositories/auth_repository.dart';
+import 'package:quizora/features/auth/services/auth_service.dart';
+import 'package:quizora/features/live/models/live_models.dart';
+import 'package:quizora/features/live/providers/live_provider.dart';
+import 'package:quizora/features/live/repositories/live_repository.dart';
+import 'package:quizora/features/live/screens/live_room_screen.dart';
+import 'package:quizora/features/live/screens/live_rooms_screen.dart';
+import 'package:quizora/features/live/services/live_service.dart';
+import 'package:quizora/features/quizzes/models/quiz_models.dart';
+import 'package:quizora/features/quizzes/providers/studio_provider.dart';
+import 'package:quizora/features/quizzes/repositories/quiz_repository.dart';
+import 'package:quizora/features/quizzes/screens/quiz_editor_screen.dart';
+import 'package:quizora/features/quizzes/services/quiz_service.dart';
+import 'package:quizora/features/quizzes/widgets/quiz_card.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class _Socket extends Fake implements WebSocketChannel {
@@ -25,45 +45,48 @@ class _Socket extends Fake implements WebSocketChannel {
   @override
   Stream<String> get stream => messages.stream;
 
-  void emit(Json data) => messages.add(jsonEncode(data));
+  void emit(JsonMap data) => messages.add(jsonEncode(data));
 }
 
 class _Sink extends Fake implements WebSocketSink {
-  final sent = <Json>[];
+  final sent = <JsonMap>[];
   @override
-  void add(dynamic event) => sent.add(jsonDecode(event as String) as Json);
+  void add(dynamic event) => sent.add(jsonDecode(event as String) as JsonMap);
   @override
   Future<void> close([int? closeCode, String? closeReason]) async {}
 }
 
-class _LiveApi extends QuizoraApi {
-  _LiveApi(this.sockets)
+class _LiveApiClient extends ApiClient {
+  _LiveApiClient(this.sockets)
     : super(client: MockClient((request) async => fail('HTTP inattendu'))) {
     token = 'jeton-test';
   }
+
   final List<_Socket> sockets;
   int opened = 0;
 
   @override
-  WebSocketChannel socket() => sockets[opened++];
+  WebSocketChannel connectLiveSocket() => sockets[opened++];
 }
 
-Json _room(String state, List<Json> rows) => {
-  'id': 'salon-1',
-  'code': 'ABC123',
-  'state': state,
-  'title': 'Quiz de recette',
-  'hostId': 'hote',
-  'revision': 3,
-  'leaderboard': rows,
-};
+LiveRoom _room(LiveRoomState state, List<LiveLeaderboardEntry> rows) =>
+    LiveRoom(
+      id: 'salon-1',
+      code: 'ABC123',
+      state: state,
+      title: 'Quiz de recette',
+      hostId: 'hote',
+      revision: 3,
+      leaderboard: rows,
+    );
 
-Json _rank(String name, int rank, int score) => {
-  'participantId': name,
-  'name': name,
-  'rank': rank,
-  'score': score,
-};
+LiveLeaderboardEntry _rank(String name, int rank, int score) =>
+    LiveLeaderboardEntry(
+      participantId: name,
+      name: name,
+      rank: rank,
+      score: score,
+    );
 
 Widget _page(Widget home) => MaterialApp(theme: quizoraTheme(), home: home);
 
@@ -81,12 +104,26 @@ void main() {
       final first = _Socket();
       final second = _Socket();
       final third = _Socket();
-      final api = _LiveApi([first, second, third]);
+      final api = _LiveApiClient([first, second, third]);
       addTearDown(api.close);
-      final snapshot = _room('LOBBY', []);
-      final update = {'type': 'room', 'room': snapshot};
+      final liveRepo = LiveRepository(LiveService(api));
+      final snapshot = _room(LiveRoomState.lobby, const []);
+      final snapshotJson = snapshot.toJson();
+      final update = {'type': 'room', 'room': snapshotJson};
+
       await tester.pumpWidget(
-        _page(RoomPage(api: api, profile: {'id': 'moi'}, initial: snapshot)),
+        MultiProvider(
+          providers: [
+            Provider<ApiClient>.value(value: api),
+            Provider<LiveRepository>.value(value: liveRepo),
+          ],
+          child: _page(
+            LiveRoomScreen(
+              profileOverride: const UserProfile(id: 'moi'),
+              initial: snapshot,
+            ),
+          ),
+        ),
       );
       expect(find.text('Le salon attend ses participants.'), findsOneWidget);
       first.emit(update);
@@ -102,7 +139,7 @@ void main() {
       first.emit({'type': 'heartbeat'});
       first.emit({
         'type': 'room',
-        'room': {...snapshot, 'id': 'autre-salon'},
+        'room': {...snapshotJson, 'id': 'autre-salon'},
       });
       await tester.pump();
       expect(find.text('Connexion au salon…'), findsOneWidget);
@@ -143,17 +180,24 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final api = _LiveApi([]);
+    final api = _LiveApiClient([]);
     addTearDown(api.close);
+    final liveRepo = LiveRepository(LiveService(api));
     final zero = [_rank('Alice', 1, 0), _rank('Robin', 1, 0)];
+
     await tester.pumpWidget(
-      _page(
-        RoomPage(
-          key: const ValueKey('replay'),
-          api: api,
-          profile: {'id': 'Alice'},
-          initial: _room('REVEAL', zero),
-          demonstration: true,
+      MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: api),
+          Provider<LiveRepository>.value(value: liveRepo),
+        ],
+        child: _page(
+          LiveRoomScreen(
+            key: const ValueKey('replay'),
+            profileOverride: const UserProfile(id: 'Alice'),
+            initial: _room(LiveRoomState.reveal, zero),
+            demonstration: true,
+          ),
         ),
       ),
     );
@@ -165,19 +209,27 @@ void main() {
     expect(find.text('0 pts'), findsNWidgets(2));
     expect(find.text('Rang 1'), findsNothing);
     expect(find.text('Synchronisé'), findsNothing);
-    expect(find.byIcon(Icons.emoji_events_rounded), findsNothing);
+    expect(find.byIcon(LucideIcons.trophy), findsNothing);
 
     await tester.pumpWidget(
-      _page(
-        RoomPage(
-          key: const ValueKey('finale'),
-          api: api,
-          profile: {'id': 'Alice', 'email': 'participant@demo.quizora.test'},
-          initial: _room('FINISHED', [
-            _rank('Alice', 1, 42),
-            _rank('Robin', 1, 42),
-            _rank('Sam', 3, 25),
-          ]),
+      MultiProvider(
+        providers: [
+          Provider<ApiClient>.value(value: api),
+          Provider<LiveRepository>.value(value: liveRepo),
+        ],
+        child: _page(
+          LiveRoomScreen(
+            key: const ValueKey('finale'),
+            profileOverride: const UserProfile(
+              id: 'Alice',
+              email: 'participant@demo.quizora.test',
+            ),
+            initial: _room(LiveRoomState.finished, [
+              _rank('Alice', 1, 42),
+              _rank('Robin', 1, 42),
+              _rank('Sam', 3, 25),
+            ]),
+          ),
         ),
       ),
     );
@@ -186,7 +238,7 @@ void main() {
     expect(find.text('Classement final'), findsOneWidget);
     expect(find.text('Rang 1 ex æquo'), findsNWidgets(2));
     expect(find.text('Rang 3'), findsOneWidget);
-    expect(find.byIcon(Icons.emoji_events_rounded), findsNothing);
+    expect(find.byIcon(LucideIcons.trophy), findsNothing);
   });
 
   testWidgets('affiche les textes complets à 360 px avec agrandissement', (
@@ -212,20 +264,21 @@ void main() {
                 const AdaptiveTiles(
                   minWidth: 138,
                   children: [
-                    MetricTile(label, '1', Icons.bolt_rounded),
-                    MetricTile('Réussite globale', '50 %', Icons.track_changes),
+                    MetricTile(label, '1', LucideIcons.zap),
+                    MetricTile('Réussite globale', '50 %', LucideIcons.target),
                   ],
                 ),
                 QuizCard(
-                  quiz: {
-                    'subject': 'Culture générale',
-                    'title': title,
-                    'description': description,
-                    'difficulty': 'EASY',
-                    'questionCount': 4,
-                    'durationSeconds': 30,
-                    'maxAttempts': 1,
-                  },
+                  quiz: const QuizSummary(
+                    id: 'quiz-mobile',
+                    subject: 'Culture générale',
+                    title: title,
+                    description: description,
+                    difficulty: QuizDifficulty.easy,
+                    questionCount: 4,
+                    durationSeconds: 30,
+                    maxAttempts: 1,
+                  ),
                   onStart: () {},
                 ),
               ],
@@ -251,29 +304,43 @@ void main() {
     'laisse le dernier champ de l’éditeur accessible avec le clavier',
     (tester) async {
       _mobile(tester);
-      final api = QuizoraApi(
+      final api = ApiClient(
         client: MockClient((request) async => fail('HTTP inattendu')),
       );
       addTearDown(api.close);
+      final quizRepo = QuizRepository(QuizService(api));
+      final attemptRepo = AttemptRepository(AttemptService(api));
+
       await tester.pumpWidget(
-        _page(
-          EditorPage(
-            api: api,
-            draft: {
-              'content': {
-                'title': 'Mon quiz',
-                'subject': 'Culture générale',
-                'questions': [
-                  {
-                    'type': 'MCQ',
-                    'prompt': 'Quelle réponse choisir ?',
-                    'choices': ['Première', 'Seconde'],
-                    'points': 1,
-                    'correct': [0],
-                  },
-                ],
-              },
-            },
+        MultiProvider(
+          providers: [
+            Provider<ApiClient>.value(value: api),
+            ChangeNotifierProvider<StudioProvider>(
+              create: (_) => StudioProvider(
+                quizRepository: quizRepo,
+                attemptRepository: attemptRepo,
+              ),
+            ),
+          ],
+          child: _page(
+            const QuizEditorScreen(
+              draft: QuizDraft(
+                id: 'draft-1',
+                content: QuizContent(
+                  title: 'Mon quiz',
+                  subject: 'Culture générale',
+                  questions: [
+                    QuestionModel(
+                      type: QuestionType.mcq,
+                      prompt: 'Quelle réponse choisir ?',
+                      choices: ['Première', 'Seconde'],
+                      points: 1,
+                      correct: [0],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       );
@@ -320,7 +387,7 @@ void main() {
       _mobile(tester);
       final response = Completer<http.Response>();
       var calls = 0;
-      final api = QuizoraApi(
+      final api = ApiClient(
         client: MockClient((request) {
           calls++;
           return calls == 1
@@ -329,13 +396,25 @@ void main() {
         }),
       );
       addTearDown(api.close);
+
+      final authRepo = AuthRepository(AuthService(api));
+      final liveRepo = LiveRepository(LiveService(api));
+
       await tester.pumpWidget(
-        _page(
-          Scaffold(
-            body: LivePage(api: api, profile: {'id': 'moi'}, canHost: false),
-          ),
+        MultiProvider(
+          providers: [
+            Provider<ApiClient>.value(value: api),
+            ChangeNotifierProvider<AuthProvider>(
+              create: (_) => AuthProvider(apiClient: api, repository: authRepo),
+            ),
+            ChangeNotifierProvider<LiveRoomsProvider>(
+              create: (_) => LiveRoomsProvider(liveRepo),
+            ),
+          ],
+          child: _page(const Scaffold(body: LiveRoomsScreen())),
         ),
       );
+      await tester.pump();
       expect(find.bySemanticsLabel('Chargement'), findsOneWidget);
       response.complete(
         http.Response('{"detail":"Service temporairement indisponible"}', 503),

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Rounded squircle deep-navy badge -->
+    <path
+        android:fillColor="#FF0F1D36"
+        android:pathData="M24,0 L76,0 C89.25,0 100,10.75 100,24 L100,76 C100,89.25 89.25,100 76,100 L24,100 C10.75,100 0,89.25 0,76 L0,24 C0,10.75 10.75,0 24,0 Z" />
+    <!-- Crisp white geometric Q ring -->
+    <path
+        android:pathData="M48.5,24 A24.5,24.5 0 1,0 48.5,73 A24.5,24.5 0 1,0 48.5,24 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="10.6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Signature teal Q tail -->
+    <path
+        android:pathData="M56.5,56.5 L76,76"
+        android:strokeColor="#FF14B8A6"
+        android:strokeWidth="10.4"
+        android:strokeLineCap="round" />
+    <!-- 4-point knowledge spark -->
+    <path
+        android:pathData="M78.5,11.5 C80.9,19.1 80.9,19.1 88.5,21.5 C80.9,23.9 80.9,23.9 78.5,31.5 C76.1,23.9 76.1,23.9 68.5,21.5 C76.1,19.1 76.1,19.1 78.5,11.5 Z"
+        android:fillColor="#FF2DD4BF" />
+</vector>

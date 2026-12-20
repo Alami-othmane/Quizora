@@ -1,0 +1,16 @@
+$kind: collection
+description: |-
+  Select the Quizora Local environment in Postman Desktop. Use a development database. Send individual HTTP requests in order. Stop after 06 and open a separate raw WebSocket tab. Do not run the entire collection automatically.
+
+  The setup creates two fresh accounts and a private one-question quiz. Registration returns two tokens. Post-response scripts save the tokens and IDs in the active environment. Keep token values local. No real passwords are needed.
+
+  After 06 choose New > WebSocket. Connect to {{wsUrl}}. Immediately send the following as a JSON text message.
+
+  ``` json
+  {"roomId":"{{roomId}}","token":"{{playerToken}}"}
+
+   ```
+
+  Wait for type=room, state=LOBBY. Keep the socket open. Use HTTP 07 then 08 within 60 seconds. Look for REVEAL on the socket after the deadline. Send 09 to finish.
+
+  To play again within the same token lifetime, repeat 05–09 with a new WebSocket connection after 06. To run through ngrok, point baseUrl to your HTTPS origin and wsUrl to the same host using wss:// and /ws/live. Keep the two URLs on the same backend.

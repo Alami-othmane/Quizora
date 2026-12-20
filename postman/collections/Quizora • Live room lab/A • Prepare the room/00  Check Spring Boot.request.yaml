@@ -1,0 +1,18 @@
+$kind: http-request
+description: The response should contain status UP.
+url: "{{baseUrl}}/actuator/health"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Backend is up", function () { pm.expect(data.status).to.eql("UP"); });
+      }
+    language: text/javascript
+order: 1000

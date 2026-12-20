@@ -1,0 +1,18 @@
+name: Quizora Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:8081'
+  - key: wsUrl
+    value: 'ws://localhost:8081/ws/live'
+  - key: hostToken
+    secret: true
+  - key: playerToken
+    secret: true
+  - key: playerId
+    value: ''
+  - key: quizId
+    value: ''
+  - key: roomId
+    value: ''
+  - key: roomCode
+    value: ''

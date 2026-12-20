@@ -1,0 +1,20 @@
+$kind: http-request
+description: Creates a published version that the host can use in a room.
+url: "{{baseUrl}}/api/quizzes/{{quizId}}/publication"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{hostToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Published", function () { pm.expect(data.published).to.eql(true); });
+      }
+    language: text/javascript
+order: 5000

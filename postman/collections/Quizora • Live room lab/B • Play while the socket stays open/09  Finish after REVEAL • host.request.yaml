@@ -1,0 +1,21 @@
+$kind: http-request
+description: Send only after the WebSocket shows REVEAL. A premature request gets 409. Once finished, the socket shows FINISHED.
+url: "{{baseUrl}}/api/live/{{roomId}}/next"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{hostToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () { pm.response.to.have.status(200); });
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        pm.test("Room is FINISHED", function () { pm.expect(data.state).to.eql("FINISHED"); });
+        pm.test("Player scored for the correct answer", function () { const player = data.leaderboard.find(p => p.participantId === pm.environment.get("playerId")); pm.expect(player.score).to.be.within(500, 1000); });
+      }
+    language: text/javascript
+order: 3000

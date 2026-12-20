@@ -46,4 +46,6 @@ class QuizRepository {
   Future<void> publishQuiz(String id) => _service.publishQuiz(id);
 
   Future<void> unpublishQuiz(String id) => _service.unpublishQuiz(id);
+
+  Future<void> deleteQuiz(String id) => _service.deleteQuiz(id);
 }

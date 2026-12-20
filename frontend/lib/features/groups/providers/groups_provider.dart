@@ -42,6 +42,10 @@ class GroupsProvider extends ChangeNotifier {
     }
   }
 
+  void invalidate() {
+    _loaded = false;
+  }
+
   void reset() {
     _groups = const [];
     _isLoading = false;

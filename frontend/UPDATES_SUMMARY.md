@@ -99,14 +99,25 @@ Redesigned all screens for a cohesive, modern educational mobile experience (Fre
 
 ---
 
-## 8. Dependencies Added (`pubspec.yaml`)
+## 8. Delete Own Quiz & Schema `ON DELETE CASCADE`
+
+- **Database Migration (`backend/src/main/resources/db/migration/V3__quiz_delete_cascade.sql`)**:
+  - Added a Flyway PostgreSQL migration configuring `ON DELETE CASCADE` across all quiz-dependent foreign keys (`quiz_versions`, `assignments`, `attempts`, `live_rooms`, `live_players`, `live_answers`, `question_proposals`) and making `quizzes_published_version` `DEFERRABLE INITIALLY DEFERRED`.
+- **Backend Endpoint (`QuizController.java`, `Quizzes.java`)**:
+  - Added `DELETE /api/quizzes/{id}` (`204 No Content`), restricted to the quiz's own author (`CREATOR`/`TEACHER` role + owner check; returns `403` for participants and `404` for non-owners). Clears `publishedId` and flushes before deleting the quiz.
+- **Flutter Delete Flow (`quiz_service.dart`, `quiz_repository.dart`, `studio_provider.dart`, `studio_screen.dart`, `quiz_editor_screen.dart`)**:
+  - Added a destructive **`Supprimer le quiz`** option in Studio's actions bottom sheet and a delete action button in `QuizEditorScreen`'s AppBar, both backed by a confirmation dialog (`showConfirmDialog`), cache invalidation across related providers, and confirmation feedback.
+
+---
+
+## 9. Dependencies Added (`pubspec.yaml`)
 
 - **Runtime**: `provider`, `go_router`, `json_annotation`, `lucide_icons_flutter`, `shared_preferences`, `audioplayers`
 - **Dev**: `build_runner`, `json_serializable`
 
 ---
 
-## 9. Current Frontend Folder Structure
+## 10. Current Frontend Folder Structure
 
 ```text
 lib/
@@ -131,9 +142,9 @@ lib/
 
 ---
 
-## 10. Verification Status
+## 11. Verification Status
 
 - **Flutter Static Analysis**: `flutter analyze --no-fatal-infos` — 0 errors, 0 warnings.
-- **Flutter Tests**: `flutter test -j 1` — **27/27 tests passing** (`widget_test.dart`, `finition_test.dart`, `providers_and_models_test.dart`).
+- **Flutter Tests**: `flutter test -j 1` — **28/28 tests passing** (`widget_test.dart`, `finition_test.dart`, `providers_and_models_test.dart`).
 - **Android Resources**: `:app:processDebugResources` — **BUILD SUCCESSFUL**.
 - **Backend Tests**: `mvnw.cmd clean test` — **BUILD SUCCESS**.

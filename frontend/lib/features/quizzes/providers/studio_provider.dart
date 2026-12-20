@@ -79,6 +79,11 @@ class StudioProvider extends ChangeNotifier {
     await load();
   }
 
+  Future<void> deleteQuiz(String id) async {
+    await _quizRepository.deleteQuiz(id);
+    await load();
+  }
+
   Future<QuizDraft> saveDraft({
     String? draftId,
     required QuizContent content,

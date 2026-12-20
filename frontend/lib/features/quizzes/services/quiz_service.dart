@@ -42,4 +42,6 @@ class QuizService {
 
   Future<void> unpublishQuiz(String id) =>
       _api.delete('/quizzes/$id/publication');
+
+  Future<void> deleteQuiz(String id) => _api.delete('/quizzes/$id');
 }

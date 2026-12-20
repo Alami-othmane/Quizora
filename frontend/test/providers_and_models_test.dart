@@ -29,7 +29,9 @@ import 'package:quizora/features/live/services/live_socket_service.dart';
 import 'package:quizora/features/live/services/live_sound_service.dart';
 import 'package:quizora/features/quizzes/models/quiz_models.dart';
 import 'package:quizora/features/quizzes/providers/library_provider.dart';
+import 'package:quizora/features/quizzes/providers/studio_provider.dart';
 import 'package:quizora/features/quizzes/repositories/quiz_repository.dart';
+import 'package:quizora/features/quizzes/screens/studio_screen.dart';
 import 'package:quizora/features/quizzes/services/quiz_service.dart';
 import 'package:quizora/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1117,6 +1119,109 @@ void main() {
         expect(find.byIcon(LucideIcons.volume2), findsNothing);
         expect(find.byIcon(LucideIcons.volumeX), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'StudioScreen allows deleting own quiz via actions sheet with confirmation',
+      (tester) async {
+        final deletedIds = <String>[];
+        var drafts = <Map<String, Object?>>[
+          {
+            'id': 'quiz-del-1',
+            'shareCode': 'DEL12345',
+            'published': true,
+            'content': {
+              'title': 'Quiz à supprimer',
+              'subject': 'Sciences',
+              'description': 'Brouillon test',
+              'difficulty': 'EASY',
+              'visibility': 'PUBLIC',
+              'durationSeconds': 60,
+              'maxAttempts': 1,
+              'questions': [
+                {
+                  'prompt': '2 + 2 ?',
+                  'type': 'MCQ',
+                  'choices': ['3', '4'],
+                  'correct': [1],
+                  'points': 1,
+                },
+              ],
+            },
+          },
+        ];
+
+        final api = ApiClient(
+          origin: Uri.parse('http://localhost:8081'),
+          client: MockClient((request) async {
+            if (request.url.path == '/api/quizzes' && request.method == 'GET') {
+              return _json(drafts);
+            }
+            if (request.url.path == '/api/reviews' && request.method == 'GET') {
+              return _json([]);
+            }
+            if (request.url.path == '/api/quizzes/quiz-del-1' &&
+                request.method == 'DELETE') {
+              deletedIds.add('quiz-del-1');
+              drafts = [];
+              return http.Response('', 204);
+            }
+            return _json({});
+          }),
+        );
+        addTearDown(api.close);
+
+        final authProvider = AuthProvider(
+          apiClient: api,
+          repository: AuthRepository(AuthService(api)),
+          storage: AuthStorage.inMemory(),
+        );
+        final studioProvider = StudioProvider(
+          quizRepository: QuizRepository(QuizService(api)),
+          attemptRepository: AttemptRepository(AttemptService(api)),
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<ApiClient>.value(value: api),
+              ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+              ChangeNotifierProvider<StudioProvider>.value(
+                value: studioProvider,
+              ),
+            ],
+            child: MaterialApp(
+              theme: quizoraTheme(),
+              home: const Scaffold(body: StudioScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Quiz à supprimer'), findsOneWidget);
+
+        // Open the draft actions sheet via the ellipsis button.
+        final ellipsis = find.byIcon(LucideIcons.ellipsis);
+        await tester.ensureVisible(ellipsis);
+        await tester.pumpAndSettle();
+        await tester.tap(ellipsis);
+        await tester.pumpAndSettle();
+
+        final deleteTile = find.text('Supprimer le quiz');
+        expect(deleteTile, findsOneWidget);
+        await tester.ensureVisible(deleteTile);
+        await tester.tap(deleteTile);
+        await tester.pumpAndSettle();
+
+        // Confirmation dialog appears.
+        expect(find.text('Supprimer le quiz ?'), findsOneWidget);
+        await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+        await tester.pumpAndSettle();
+
+        expect(deletedIds, ['quiz-del-1']);
+        expect(find.text('Quiz à supprimer'), findsNothing);
+        expect(find.text('Quiz supprimé.'), findsOneWidget);
       },
     );
   });

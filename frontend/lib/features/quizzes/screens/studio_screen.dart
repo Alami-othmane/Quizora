@@ -18,6 +18,7 @@ import '../../attempts/models/attempt_models.dart';
 import '../../attempts/providers/activity_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
+import '../../groups/providers/groups_provider.dart';
 import '../../live/providers/live_provider.dart';
 import '../models/quiz_models.dart';
 import '../providers/library_provider.dart';
@@ -127,9 +128,48 @@ class _StudioScreenState extends State<StudioScreen> {
     });
   }
 
+  void _invalidateRelatedData() {
+    _invalidateCatalog();
+    try {
+      context.read<LiveRoomsProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<ActivityProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<GroupsProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+  }
+
+  Future<void> _deleteDraft(QuizDraft draft) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer le quiz ?',
+      message:
+          '« ${draft.content.title} » ainsi que ses versions publiées, tentatives, devoirs et salons en direct associés seront définitivement supprimés.',
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    );
+    if (!mounted || !confirmed) return;
+    final ok = await runAction(context, () async {
+      await context.read<StudioProvider>().deleteQuiz(draft.id);
+      if (mounted) _invalidateRelatedData();
+    });
+    if (ok && mounted) {
+      showNotice(context, 'Quiz supprimé.');
+    }
+  }
+
   Future<void> _openActionsSheet(QuizDraft draft) async {
     final action = await showModalBottomSheet<_DraftAction>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppColors.surface,
       constraints: const BoxConstraints(maxWidth: 520),
@@ -150,6 +190,8 @@ class _StudioScreenState extends State<StudioScreen> {
         await _share(draft);
       case _DraftAction.togglePublish:
         await _togglePublish(draft);
+      case _DraftAction.delete:
+        await _deleteDraft(draft);
     }
   }
 
@@ -1035,7 +1077,7 @@ class _MetaItem extends StatelessWidget {
   }
 }
 
-enum _DraftAction { edit, assistance, hostLive, share, togglePublish }
+enum _DraftAction { edit, assistance, hostLive, share, togglePublish, delete }
 
 class _DraftActionsSheet extends StatelessWidget {
   const _DraftActionsSheet({required this.draft});
@@ -1047,7 +1089,7 @@ class _DraftActionsSheet extends StatelessWidget {
     final published = draft.published;
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1135,6 +1177,20 @@ class _DraftActionsSheet extends StatelessWidget {
                   : 'Rendre le quiz disponible aux participants',
               action: _DraftAction.togglePublish,
             ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Divider(height: 1),
+            ),
+            _sheetTile(
+              context,
+              icon: LucideIcons.trash2,
+              iconColor: AppColors.danger,
+              iconBg: AppColors.dangerSoft,
+              title: 'Supprimer le quiz',
+              titleColor: AppColors.danger,
+              subtitle: 'Effacer définitivement ce quiz et son historique',
+              action: _DraftAction.delete,
+            ),
           ],
         ),
       ),
@@ -1147,6 +1203,7 @@ class _DraftActionsSheet extends StatelessWidget {
     required Color iconColor,
     required Color iconBg,
     required String title,
+    Color titleColor = AppColors.navy,
     required String subtitle,
     required _DraftAction action,
   }) {
@@ -1164,10 +1221,7 @@ class _DraftActionsSheet extends StatelessWidget {
       ),
       title: Text(
         title,
-        style: const TextStyle(
-          fontWeight: FontWeight.w600,
-          color: AppColors.navy,
-        ),
+        style: TextStyle(fontWeight: FontWeight.w600, color: titleColor),
       ),
       subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
       onTap: () => Navigator.of(context).pop(action),

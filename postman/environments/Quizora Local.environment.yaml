@@ -5,9 +5,9 @@ values:
   - key: wsUrl
     value: 'ws://localhost:8081/ws/live'
   - key: hostToken
-    value: ''
+    secret: true
   - key: playerToken
-    value: ''
+    secret: true
   - key: playerId
     value: ''
   - key: quizId

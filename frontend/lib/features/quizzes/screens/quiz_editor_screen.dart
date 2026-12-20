@@ -10,7 +10,10 @@ import '../../../core/utils/ui_feedback.dart';
 import '../../../core/widgets/app_layout.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../attempts/providers/activity_provider.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
+import '../../groups/providers/groups_provider.dart';
+import '../../live/providers/live_provider.dart';
 import '../models/quiz_models.dart';
 import '../providers/library_provider.dart';
 import '../providers/studio_provider.dart';
@@ -160,6 +163,61 @@ class _QuizEditorScreenState extends State<QuizEditorScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  void _invalidateRelatedData() {
+    try {
+      context.read<LibraryProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<DashboardProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<LiveRoomsProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<ActivityProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+    try {
+      context.read<GroupsProvider>().invalidate();
+    } on ProviderNotFoundException {
+      // Optional provider in isolated tests.
+    }
+  }
+
+  Future<void> _delete() async {
+    final id = _draftId;
+    if (_busy || id == null) return;
+    final title = _title.text.trim().isEmpty ? 'Ce quiz' : _title.text.trim();
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Supprimer le quiz ?',
+      message:
+          '« $title » ainsi que ses versions publiées, tentatives, devoirs et salons en direct associés seront définitivement supprimés.',
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    );
+    if (!mounted || !confirmed) return;
+    setState(() => _busy = true);
+    final ok = await runAction(context, () async {
+      await context.read<StudioProvider>().deleteQuiz(id);
+      if (mounted) _invalidateRelatedData();
+    });
+    if (!mounted) return;
+    if (ok) {
+      showNotice(context, 'Quiz supprimé.');
+      Navigator.pop(context);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
   Future<void> _preview() => showDialog<void>(
     context: context,
     builder: (_) => QuizPreview(
@@ -289,6 +347,38 @@ class _QuizEditorScreenState extends State<QuizEditorScreen> {
     appBar: AppBar(
       title: const Text('Studio / Éditeur'),
       shape: const Border(bottom: BorderSide(color: AppColors.border)),
+      actions: [
+        if (_draftId != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Tooltip(
+                message: 'Supprimer le quiz',
+                child: SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: OutlinedButton(
+                    onPressed: _busy ? null : _delete,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.dangerSoft,
+                      foregroundColor: AppColors.danger,
+                      side: BorderSide(
+                        color: AppColors.danger.withValues(alpha: 0.25),
+                      ),
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(42, 42),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Icon(LucideIcons.trash2, size: 17),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     ),
     bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
         ? null

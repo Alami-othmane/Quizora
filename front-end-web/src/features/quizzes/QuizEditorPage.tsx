@@ -89,7 +89,6 @@ export function QuizEditorPage() {
   useEffect(() => {
     if (!id || state?.draft) return;
     let cancelled = false;
-    setLoading(true);
     quizApi
       .fetchDrafts()
       .then((all) => {

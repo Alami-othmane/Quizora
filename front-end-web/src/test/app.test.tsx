@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createQueryClient } from '../App';
+import { createQueryClient } from '../core/api/queryClient';
 import { apiClient } from '../core/api/client';
 import { ApiError } from '../core/api/error';
 import { AuthProvider } from '../core/auth/AuthContext';

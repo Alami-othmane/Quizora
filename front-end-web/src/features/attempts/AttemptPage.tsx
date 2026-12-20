@@ -30,6 +30,32 @@ interface AttemptLocationState {
   initial?: AttemptView;
 }
 
+function buildInitialMaps(loaded?: AttemptView) {
+  const map: Record<number, AttemptResponse> = {};
+  const pts: Record<number, string> = {};
+  const fb: Record<number, string> = {};
+  for (const ans of loaded?.answers ?? []) {
+    map[ans.index] = {
+      choices: ans.response.choices ?? [],
+      text: ans.response.text ?? '',
+    };
+    if (ans.points !== undefined && ans.points !== null) {
+      pts[ans.index] = String(ans.points);
+    }
+    if (ans.feedback) {
+      fb[ans.index] = ans.feedback;
+    }
+  }
+  const diff = loaded
+    ? Math.max(
+        0,
+        new Date(loaded.deadline).getTime() -
+          new Date(loaded.serverTime).getTime(),
+      )
+    : 0;
+  return { map, pts, fb, diff };
+}
+
 export function AttemptPage({ reviewMode = false }: { reviewMode?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
@@ -39,61 +65,54 @@ export function AttemptPage({ reviewMode = false }: { reviewMode?: boolean }) {
   const queryClient = useQueryClient();
   const { notify } = useToast();
 
+  const initialSeed = useMemo(
+    () => buildInitialMaps(initialState),
+    [initialState],
+  );
+
   const [view, setView] = useState<AttemptView | null>(initialState ?? null);
   const [loading, setLoading] = useState(!initialState);
   const [error, setError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [drafts, setDrafts] = useState<Record<number, AttemptResponse>>({});
+  const [drafts, setDrafts] = useState<Record<number, AttemptResponse>>(
+    () => initialSeed.map,
+  );
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState(0);
-  const [gradePoints, setGradePoints] = useState<Record<number, string>>({});
+  const [remainingSeconds, setRemainingSeconds] = useState(() =>
+    Math.ceil(initialSeed.diff / 1000),
+  );
+  const [gradePoints, setGradePoints] = useState<Record<number, string>>(
+    () => initialSeed.pts,
+  );
   const [gradeFeedback, setGradeFeedback] = useState<Record<number, string>>(
-    {},
+    () => initialSeed.fb,
   );
   const [gradingIndex, setGradingIndex] = useState<number | null>(null);
 
-  const syncedAtRef = useRef<number>(Date.now());
+  const syncedAtRef = useRef<number>(0);
   const initialMsRef = useRef<number>(0);
 
   const hydrateFromView = (loaded: AttemptView) => {
     setView(loaded);
-    const map: Record<number, AttemptResponse> = {};
-    const pts: Record<number, string> = {};
-    const fb: Record<number, string> = {};
-    for (const ans of loaded.answers) {
-      map[ans.index] = {
-        choices: ans.response.choices ?? [],
-        text: ans.response.text ?? '',
-      };
-      if (ans.points !== undefined && ans.points !== null) {
-        pts[ans.index] = String(ans.points);
-      }
-      if (ans.feedback) {
-        fb[ans.index] = ans.feedback;
-      }
-    }
+    const { map, pts, fb, diff } = buildInitialMaps(loaded);
     setDrafts(map);
     setGradePoints(pts);
     setGradeFeedback(fb);
-    const diff =
-      new Date(loaded.deadline).getTime() -
-      new Date(loaded.serverTime).getTime();
-    initialMsRef.current = Math.max(0, diff);
+    initialMsRef.current = diff;
     syncedAtRef.current = Date.now();
-    setRemainingSeconds(Math.ceil(Math.max(0, diff) / 1000));
+    setRemainingSeconds(Math.ceil(diff / 1000));
   };
 
   useEffect(() => {
     if (initialState) {
-      hydrateFromView(initialState);
+      initialMsRef.current = initialSeed.diff;
+      syncedAtRef.current = Date.now();
       return;
     }
     if (!id) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     const loader = reviewMode
       ? attemptApi.fetchReview(id)
       : attemptApi.fetchAttempt(id);
@@ -110,7 +129,7 @@ export function AttemptPage({ reviewMode = false }: { reviewMode?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [id, initialState, reviewMode]);
+  }, [id, initialSeed.diff, initialState, reviewMode]);
 
   const isInProgress = !reviewMode && view?.result.status === 'ACTIVE';
 

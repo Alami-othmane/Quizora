@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+/* eslint-disable react-refresh/only-export-components */
 import { apiClient, DEMO_EMAILS } from '../api/client';
 import type {
   AuthSession,
@@ -107,7 +108,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const savedToken = readStoredToken();
     if (!savedToken) {
       apiClient.setToken(null);
-      setIsRestoring(false);
       return;
     }
 

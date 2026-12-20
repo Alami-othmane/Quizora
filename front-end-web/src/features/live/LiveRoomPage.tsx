@@ -47,6 +47,15 @@ interface LiveLocationState {
   initial?: LiveRoom;
 }
 
+function computeRemainingMs(snapshot?: LiveRoom | null): number {
+  if (!snapshot?.deadline || !snapshot?.serverTime) return 0;
+  return Math.max(
+    0,
+    new Date(snapshot.deadline).getTime() -
+      new Date(snapshot.serverTime).getTime(),
+  );
+}
+
 export function LiveRoomPage({
   soundServiceOverride,
 }: {
@@ -59,14 +68,14 @@ export function LiveRoomPage({
   const navigate = useNavigate();
   const { notify } = useToast();
 
-  const soundRef = useRef<LiveSoundService>(
-    soundServiceOverride ?? new LiveSoundService(),
+  const [soundService] = useState<LiveSoundService>(
+    () => soundServiceOverride ?? new LiveSoundService(),
   );
   const socketRef = useRef<LiveSocketClient | null>(null);
   const prevRoomRef = useRef<LiveRoom | null>(initialRoom ?? null);
   const lastTickSecondRef = useRef<number | null>(null);
   const clockReceiptMsRef = useRef<number>(0);
-  const clockSyncedAtRef = useRef<number>(Date.now());
+  const clockSyncedAtRef = useRef<number>(0);
   const answeredRef = useRef<boolean>(false);
 
   const [room, setRoom] = useState<LiveRoom | null>(initialRoom ?? null);
@@ -78,8 +87,10 @@ export function LiveRoomPage({
   const [answered, setAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState(0);
-  const [muted, setMuted] = useState(() => soundRef.current.isMuted());
+  const [remainingSeconds, setRemainingSeconds] = useState(() =>
+    Math.min(180, Math.max(0, Math.ceil(computeRemainingMs(initialRoom) / 1000))),
+  );
+  const [muted, setMuted] = useState(() => soundService.isMuted());
 
   const currentUserId = profile?.id ?? '';
   const isHost = Boolean(room && room.hostId === currentUserId);
@@ -87,15 +98,7 @@ export function LiveRoomPage({
     room?.state === 'FINISHED' || room?.state === 'CANCELLED';
 
   const syncClock = useCallback((snapshot: LiveRoom) => {
-    if (snapshot.deadline && snapshot.serverTime) {
-      clockReceiptMsRef.current = Math.max(
-        0,
-        new Date(snapshot.deadline).getTime() -
-          new Date(snapshot.serverTime).getTime(),
-      );
-    } else {
-      clockReceiptMsRef.current = 0;
-    }
+    clockReceiptMsRef.current = computeRemainingMs(snapshot);
     clockSyncedAtRef.current = Date.now();
     setRemainingSeconds(
       Math.min(180, Math.max(0, Math.ceil(clockReceiptMsRef.current / 1000))),
@@ -130,17 +133,17 @@ export function LiveRoomPage({
         const host = update.hostId === currentUserId;
 
         if (update.state === 'FINISHED' && stateChanged) {
-          soundRef.current.play('podiumFanfare');
+          soundService.play('podiumFanfare');
         } else if (update.state === 'ACTIVE' && (stateChanged || questionChanged)) {
-          soundRef.current.play('questionStart');
+          soundService.play('questionStart');
         } else if (update.state === 'REVEAL' && prev.state === 'ACTIVE') {
           if (host) {
-            soundRef.current.play('questionStart');
+            soundService.play('questionStart');
           } else {
             const me = update.leaderboard.find(
               (row) => row.participantId === currentUserId,
             );
-            soundRef.current.play(
+            soundService.play(
               (me?.lastPoints ?? 0) > 0 ? 'revealCorrect' : 'revealWrong',
             );
           }
@@ -149,7 +152,7 @@ export function LiveRoomPage({
           prev.state === 'LOBBY' &&
           update.leaderboard.length > prev.leaderboard.length
         ) {
-          soundRef.current.play('playerJoin');
+          soundService.play('playerJoin');
         }
       }
 
@@ -157,20 +160,19 @@ export function LiveRoomPage({
         socketRef.current?.dispose();
       }
     },
-    [currentUserId, syncClock],
+    [currentUserId, soundService, syncClock],
   );
 
   // Initial fetch when navigated directly by URL
   useEffect(() => {
     if (initialRoom) {
       prevRoomRef.current = initialRoom;
-      syncClock(initialRoom);
+      clockReceiptMsRef.current = computeRemainingMs(initialRoom);
+      clockSyncedAtRef.current = Date.now();
       return;
     }
     if (!id) return;
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
     liveApi
       .fetchRoom(id)
       .then((loaded) => {
@@ -224,11 +226,11 @@ export function LiveRoomPage({
         (isHost || !answeredRef.current)
       ) {
         lastTickSecondRef.current = secs;
-        soundRef.current.play('countdownTick');
+        soundService.play('countdownTick');
       }
     }, 250);
     return () => window.clearInterval(timer);
-  }, [room?.state, isHost]);
+  }, [room?.state, isHost, soundService]);
 
   const refreshRoom = useCallback(async () => {
     if (!roomId || refreshing) return;
@@ -262,15 +264,14 @@ export function LiveRoomPage({
   }, [roomId, isClosed, refreshRoom]);
 
   useEffect(() => {
-    const sound = soundRef.current;
     return () => {
-      if (!soundServiceOverride) sound.dispose();
+      if (!soundServiceOverride) soundService.dispose();
     };
-  }, [soundServiceOverride]);
+  }, [soundService, soundServiceOverride]);
 
   const toggleMute = () => {
-    const next = !soundRef.current.isMuted();
-    soundRef.current.setMuted(next);
+    const next = !soundService.isMuted();
+    soundService.setMuted(next);
     setMuted(next);
   };
 
@@ -279,7 +280,7 @@ export function LiveRoomPage({
     setSelectedChoices((prev) =>
       prev.includes(idx) ? prev.filter((c) => c !== idx) : [...prev, idx],
     );
-    soundRef.current.play('choiceTap');
+    soundService.play('choiceTap');
   };
 
   const submitAnswer = async () => {
@@ -294,7 +295,7 @@ export function LiveRoomPage({
       });
       setAnswered(true);
       answeredRef.current = true;
-      soundRef.current.play('answerSubmit');
+      soundService.play('answerSubmit');
       notify('Réponse enregistrée.', 'success');
     } catch (error) {
       notify(getErrorMessage(error), 'error');
@@ -340,7 +341,7 @@ export function LiveRoomPage({
     }
   };
 
-  const rows = room?.leaderboard ?? [];
+  const rows = useMemo(() => room?.leaderboard ?? [], [room?.leaderboard]);
   const me = useMemo(
     () => rows.find((r) => r.participantId === currentUserId),
     [rows, currentUserId],

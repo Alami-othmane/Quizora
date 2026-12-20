@@ -1,19 +1,155 @@
-# Starter pipeline
-# Start with a minimal pipeline that you can customize to build and deploy your code.
-# Add steps that build, run tests, deploy, and more:
-# https://aka.ms/yaml
-
 trigger:
-- main
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - frontend/**
+      - docs/**
+      - '**/*.md'
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    exclude:
+      - frontend/**
+      - docs/**
+      - '**/*.md'
 
 pool:
   vmImage: ubuntu-latest
 
-steps:
-- script: echo Hello, world!
-  displayName: 'Run a one-line script'
+resources:
+  containers:
+    - container: postgres
+      image: postgres:16
+      ports:
+        - 5432:5432
+      env:
+        POSTGRES_DB: quizora_test
+        POSTGRES_USER: quizora
+        POSTGRES_PASSWORD: quizora-ci-only
+      options: >-
+        --health-cmd "pg_isready -h 127.0.0.1 -U quizora -d quizora_test"
+        --health-interval 5s --health-timeout 3s --health-retries 15
 
-- script: |
-    echo Add other tasks to build, test, and deploy your project.
-    echo See https://aka.ms/yaml
-  displayName: 'Run a multi-line script'
+stages:
+  - stage: CI
+    displayName: 'Build & Test (Backend + Web)'
+    jobs:
+      - job: Backend
+        displayName: 'Spring Boot API & PostgreSQL Tests'
+        timeoutInMinutes: 15
+        services:
+          postgres: postgres
+        variables:
+          MAVEN_CACHE_FOLDER: $(Pipeline.Workspace)/.m2/repository
+          MAVEN_OPTS: '-Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)'
+        steps:
+          - task: JavaToolInstaller@0
+            displayName: 'Use Java 21'
+            inputs:
+              versionSpec: '21'
+              jdkArchitectureOption: 'x64'
+              jdkSourceOption: 'PreInstalled'
+
+          - task: Cache@2
+            displayName: 'Cache Maven dependencies'
+            inputs:
+              key: 'maven | "$(Agent.OS)" | backend/pom.xml'
+              restoreKeys: 'maven | "$(Agent.OS)"'
+              path: $(MAVEN_CACHE_FOLDER)
+
+          - script: mvn -B -ntp verify
+            displayName: 'Maven verify (Unit + Flyway + Integration)'
+            workingDirectory: backend
+            env:
+              SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/quizora_test
+              SPRING_DATASOURCE_USERNAME: quizora
+              SPRING_DATASOURCE_PASSWORD: quizora-ci-only
+              QUIZORA_JWT_SECRET: integration-only-signing-key-quizora-ci
+              QUIZORA_INTEGRATION: 'true'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Backend Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'backend/target/surefire-reports/TEST-*.xml'
+              testRunTitle: 'Backend Tests'
+
+      - job: WebFrontend
+        displayName: 'React + Vite Web Checks'
+        timeoutInMinutes: 10
+        variables:
+          NPM_CACHE_FOLDER: $(Pipeline.Workspace)/.npm
+        steps:
+          - task: NodeTool@0
+            displayName: 'Use Node.js 22'
+            inputs:
+              versionSpec: '22.x'
+
+          - task: Cache@2
+            displayName: 'Cache npm dependencies'
+            inputs:
+              key: 'npm | "$(Agent.OS)" | front-end-web/package-lock.json'
+              restoreKeys: 'npm | "$(Agent.OS)"'
+              path: $(NPM_CACHE_FOLDER)
+
+          - script: npm ci --cache $(NPM_CACHE_FOLDER) --prefer-offline
+            displayName: 'Install dependencies'
+            workingDirectory: front-end-web
+
+          - script: |
+              npm run typecheck
+              npm run lint
+              npx vitest run --reporter=default --reporter=junit --outputFile=test-results/junit.xml
+              npm run build
+            displayName: 'Typecheck, Lint, Test & Build'
+            workingDirectory: front-end-web
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Web Test Results'
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'front-end-web/test-results/junit.xml'
+              testRunTitle: 'Web Frontend Tests'
+
+          - publish: front-end-web/dist
+            artifact: quizora-web-dist
+            displayName: 'Publish Web Bundle Artifact'
+
+  - stage: ContainerSmoke
+    displayName: 'Docker Build & Smoke Test'
+    dependsOn: CI
+    condition: succeeded()
+    jobs:
+      - job: SmokeTest
+        displayName: 'Verify Containerized Stack (DB + API + React Nginx)'
+        timeoutInMinutes: 15
+        steps:
+          - script: |
+              set -e
+              docker compose config --quiet
+              docker compose up -d --build --wait --wait-timeout 240
+              docker compose ps
+              docker compose exec -T api curl -fsS http://localhost:8081/actuator/health | jq -e '.status == "UP"'
+              curl -fsS -o /dev/null http://127.0.0.1:8080/
+              curl -fsS http://127.0.0.1:8080/api/library | jq -e 'type == "array" and length > 0'
+            displayName: 'Boot Docker Compose & Smoke Test'
+            env:
+              POSTGRES_PASSWORD: quizora-ci-container-only
+              QUIZORA_JWT_SECRET: integration-only-signing-key-container-ci
+              QUIZORA_DEMO_PASSWORD: quizora-ci-demo-only
+              QUIZORA_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+
+          - script: docker compose logs --no-color
+            displayName: 'Print container logs on failure'
+            condition: failed()
+
+          - script: docker compose down -v
+            displayName: 'Tear down containers'
+            condition: always()

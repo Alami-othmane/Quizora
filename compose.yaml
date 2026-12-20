@@ -34,19 +34,16 @@ services:
       start_period: 120s
       retries: 30
   web:
-    build: ./frontend
+    build: ./front-end-web
     ports:
-      - "127.0.0.1:${QUIZORA_WEB_PORT:-8080}:8080"
+      - "127.0.0.1:${QUIZORA_WEB_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy
     healthcheck:
       test:
         - CMD-SHELL
-        - >-
-          wget -qO /dev/null http://127.0.0.1:8080/index.html &&
-          wget -qO /dev/null http://127.0.0.1:8080/flutter_bootstrap.js &&
-          wget -qO /dev/null http://127.0.0.1:8080/main.dart.js
+        - wget -qO /dev/null http://127.0.0.1:80/index.html
       interval: 10s
       timeout: 3s
       retries: 10

@@ -1,3 +1,4 @@
+
 trigger:
   branches:
     include:
@@ -149,7 +150,17 @@ stages:
           - script: docker compose logs --no-color
             displayName: 'Print container logs on failure'
             condition: failed()
+            env:
+              POSTGRES_PASSWORD: quizora-ci-container-only
+              QUIZORA_JWT_SECRET: integration-only-signing-key-container-ci
+              QUIZORA_DEMO_PASSWORD: quizora-ci-demo-only
+              QUIZORA_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
 
-          - script: docker compose down -v
+          - script: docker compose down --remove-orphans
             displayName: 'Tear down containers'
             condition: always()
+            env:
+              POSTGRES_PASSWORD: quizora-ci-container-only
+              QUIZORA_JWT_SECRET: integration-only-signing-key-container-ci
+              QUIZORA_DEMO_PASSWORD: quizora-ci-demo-only
+              QUIZORA_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080

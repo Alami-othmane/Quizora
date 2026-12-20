@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Neutrals — daylight academic surfaces */
+  --color-canvas: #F7F9FC;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F0F4F9;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+
+  /* Deep Navy — structural authority & primary typography */
+  --color-navy: #0F1D36;
+  --color-navy-soft: #1A2C4E;
+  --color-navy-muted: #CBD5E1;
+
+  /* Slate — accessible secondary ink */
+  --color-slate: #4B5B73;
+  --color-slate-muted: #64748B;
+
+  /* Teal — primary educational accent */
+  --color-teal: #0D9488;
+  --color-teal-dark: #0F766E;
+  --color-teal-soft: #E6F7F5;
+  --color-teal-border: #99DFD7;
+
+  /* Semantic states */
+  --color-success: #15803D;
+  --color-success-soft: #ECFDF3;
+  --color-warning: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEF2F2;
+
+  /* Podium medals */
+  --color-gold: #D97706;
+  --color-silver: #64748B;
+  --color-bronze: #B45309;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-navy);
+    margin: 0;
+    padding: 0;
+    caret-color: var(--color-teal);
+  }
+
+  ::selection {
+    background-color: var(--color-teal-soft);
+    color: var(--color-navy);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  a {
+    text-underline-offset: 0.22em;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
